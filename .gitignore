@@ -43,3 +43,6 @@ agent/policy.json
 deploy/.seed/
 deploy/deployments/local.json
 deploy/deployments/ADDRESSES.local.md
+
+# local Quill store data
+.quill-store/

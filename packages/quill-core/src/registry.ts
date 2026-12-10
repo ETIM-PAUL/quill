@@ -1,0 +1,13 @@
+import { parseAbi } from "viem";
+
+export const invoiceRegistryAbi = parseAbi([
+  "struct InvoiceInput { address issuer; address payer; uint128 amount; uint64 dueDate; bytes32 contentHash; string encryptedURI; uint256 agentId; uint256 nonce; }",
+  "struct InvoiceRecord { address issuer; address payer; uint128 amount; uint64 dueDate; uint64 createdAt; uint64 paidAt; uint8 status; bool feedbackGiven; bytes32 contentHash; uint256 agentId; string encryptedURI; bytes signature; }",
+  "function createInvoice(InvoiceInput inv, bytes signature) returns (uint256 id)",
+  "function getInvoice(uint256 id) view returns (InvoiceRecord)",
+  "function invoiceDigest(InvoiceInput inv) view returns (bytes32)",
+  "function payInvoice(uint256 id)",
+  "event InvoiceCreated(uint256 indexed id, address indexed issuer, address indexed payer, uint128 amount, uint64 dueDate, bytes32 contentHash, uint256 agentId, string encryptedURI)",
+]);
+
+export const STATUS = ["None", "Open", "Paid", "Cancelled"] as const;
