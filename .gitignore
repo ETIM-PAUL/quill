@@ -1,6 +1,4 @@
 # --- Planning docs and anything written as documentation by the assistant ---
-TrueBill*Spec*.md
-TrueBill*Plan*.md
 docs/
 notes/
 PLAN*.md
@@ -33,16 +31,6 @@ contracts/lib/
 .idea/
 .vscode/
 *.log
-
-# agent runtime output
-agent/decisions.jsonl
-agent/agent-state.json
-agent/policy.json
-
-# deploy toolkit: generated accounts hold PRIVATE keys
-deploy/.seed/
-deploy/deployments/local.json
-deploy/deployments/ADDRESSES.local.md
 
 # local Quill store data
 .quill-store/

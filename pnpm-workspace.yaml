@@ -1,7 +1,4 @@
 packages:
-  - app
-  - agent
-  - deploy
   - packages/*
 
 allowBuilds:

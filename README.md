@@ -1,326 +1,196 @@
-# TrueBill
+# Quill
 
-[![CI](https://github.com/ETIM-PAUL/Truebill/actions/workflows/ci.yml/badge.svg)](https://github.com/ETIM-PAUL/Truebill/actions/workflows/ci.yml)
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-![Network: QoreChain testnet](https://img.shields.io/badge/network-QoreChain%20testnet-6f6cf0)
+**Encrypted, verifiable invoices that humans and AI agents settle in stablecoins on QDay.**
 
-![TrueBill](assets/cover.png)
+Built for the Aevum Builder Challenge #1, on QDay Aevum testnet (chain `44005`). Test tokens only.
 
-**Invoices that humans and AI agents can trust.** Every invoice is signed by a registered business with a quantum-safe key (ML-DSA-87), encrypted so only the customer can read it (ML-KEM-1024), and anchored on QoreChain by its hash. Money can only ever go to the payout address stored in an on-chain registry, never to an address written in an invoice, and changing that address takes a 72-hour public delay.
-
-Built for the [Build Before Q-Day](https://build.qorechain.io/) hackathon, **Encrypted Apps** track (also entered for Best AI-Native Build, see [AI_USAGE.md](AI_USAGE.md)).
-
-> **Status:** deployed and exercised on QoreChain testnet ([addresses](#deployed-contracts)). The agent has paid a genuine invoice and rejected a scam and a tampered one on the live chain. Remaining gaps are listed under [Limitations](#limitations).
-
-**Live demo:** <https://truebill.lysthq.com>
-
-## Quill on QDay Aevum testnet (chain 44005)
-
-Encrypted, verifiable invoices settled in tUSD8. Spec: [docs/invoice-spec.md](docs/invoice-spec.md).
-
-| Contract | Address | Deployed |
-| --- | --- | --- |
-| InvoiceRegistry | [`0x74C701b9Ad5E8f0D7BF8e55fbF787c2e30e240A7`](https://explorer-test.qday.info/address/0x74C701b9Ad5E8f0D7BF8e55fbF787c2e30e240A7) | [tx](https://explorer-test.qday.info/tx/0xdb5e04151b96f6486bd69b1b89a80123f1468f9c4e465210d2a3fae3cb8ce7ae) |
-| IdentityRegistry | [`0x095592EeCC4aeb0facB486A84725860E5242485C`](https://explorer-test.qday.info/address/0x095592EeCC4aeb0facB486A84725860E5242485C) | [tx](https://explorer-test.qday.info/tx/0xd969c3313997779252b8819e0d11b28969a71ac3a6413bfd90fe996ac67a098c) |
-| ReputationRegistry | [`0xC75aa10b38De11945cEa78036D070e27D25e4dEe`](https://explorer-test.qday.info/address/0xC75aa10b38De11945cEa78036D070e27D25e4dEe) | [tx](https://explorer-test.qday.info/tx/0xb45ef46f2cdda45df0b18da1b4c05e20a5f0cbfc1017e699e552d287db17665f) |
-
-Deploy block 5364517, source commit `9e97ff1`, token tUSD8 `0x456569838f1d43009A91ebA4263147Afd7233483`.
-The identity and reputation registries are Quill's own minimal ERC-8004-style ones, not official QDay registries.
-
-**Agent demo** (needs Foundry and `forge build` in `contracts/`; no funds or network):
-
-```bash
-pnpm install && pnpm --filter quill-core build && pnpm --filter quill-agent demo:local
-```
-
-**Web app** (reads the deployed testnet contracts):
-
-```bash
-pnpm install && pnpm --filter quill-core build
-pnpm --filter quill-web dev          # http://localhost:3000
-pnpm --filter quill-web test:e2e     # needs Chrome and Foundry; build quill-core and quill-agent first
-```
-
-The app also serves the ciphertext store at `/api/store`, on local disk (`QUILL_DATA_DIR`), so host it somewhere with a persistent volume. To have the demo agents' invoices open in the app, run them with `QUILL_STORE_URL=http://localhost:3000/api/store`.
-
-**Safety model.** The paying agent decides with fixed rules, never from invoice text: per-invoice and total spending caps, ERC-8004 identity required, invoice must decrypt and match the chain, exact-amount token approval. Limits: encryption keys come from a wallet signature, so smart-contract and some MPC wallets are unsupported, and signing the same message on a malicious site would expose your invoices. The ciphertext store has no rate limiting.
-
-## Table of contents
-
-- [Screenshots](#screenshots)
-- [About](#about)
-- [Features](#features)
-- [Architecture](#architecture)
-- [Tech stack](#tech-stack)
-- [Getting started](#getting-started)
-- [Usage](#usage)
-- [Testing](#testing)
-- [Deployment](#deployment)
-- [Deployed contracts](#deployed-contracts)
-- [Project structure](#project-structure)
-- [Limitations](#limitations)
-- [Contributing](#contributing)
-- [License](#license)
-- [Acknowledgements](#acknowledgements)
-
-## Screenshots
-
-<table>
-<tr>
-<td width="50%" valign="top"><img src="assets/screenshots/overview.png" alt="Overview" width="100%"><br><sub><b>Overview</b></sub></td>
-<td width="50%" valign="top"><img src="assets/screenshots/register.png" alt="Business registration" width="100%"><br><sub><b>Business registration</b></sub></td>
-</tr>
-<tr>
-<td width="50%" valign="top"><img src="assets/screenshots/new-invoice.png" alt="New invoice" width="100%"><br><sub><b>New invoice</b></sub></td>
-<td width="50%" valign="top"><img src="assets/screenshots/invoice-sent.png" alt="Invoice signed, encrypted and anchored" width="100%"><br><sub><b>Invoice signed, encrypted and anchored</b></sub></td>
-</tr>
-<tr>
-<td width="50%" valign="top"><img src="assets/screenshots/verify.png" alt="Public verification with look-alike warning" width="100%"><br><sub><b>Public verification with look-alike warning</b></sub></td>
-<td width="50%" valign="top"><img src="assets/screenshots/agent.png" alt="AI agent decisions" width="100%"><br><sub><b>AI agent decisions</b></sub></td>
-</tr>
-<tr>
-<td colspan="2"><img src="assets/screenshots/explorer.png" alt="Agent payment on the QoreChain explorer" width="100%"><br><sub><b>Agent payment on the QoreChain explorer</b></sub></td>
-</tr>
-</table>
-
-## About
-
-Invoice fraud is mostly a *payout-redirect* problem: a scammer impersonates a supplier, or hacks their email, and sends "new bank details". TrueBill removes the thing that gets forged.
-
-## Features
-
-- **No payout field exists in an invoice.** The schema rejects one. Payment goes only to the address in `BusinessRegistry`.
-- **Identity is a key, not a name.** An invoice must carry a valid ML-DSA-87 signature from the issuer's registered key, and match the issuer's on-chain record.
-- **Privacy.** Invoices are encrypted in the browser to the customer's ML-KEM-1024 key. The chain and the file store see only a hash and ciphertext.
-- **Payout changes are slow on purpose.** A change needs the registered key's signature, then a 72-hour public window in which it can be cancelled, and invoices are red (and payment is blocked) until it is final.
-- **An AI accounts-payable agent** pays invoices unattended, but *code* decides, not the model. Six checks must pass; the model only explains the outcome in plain English.
-- **Look-alike detection and verified badges.** Names that resemble another business are flagged, and a business can prove it controls a domain.
-- **Track record.** A sender's on-chain history is shown before you pay.
-- **Post-quantum signed payments.** The agent, and recovery-phrase mode in the web app, send hybrid-signed native transactions.
-
-More in [FEATURES.md](FEATURES.md).
-
-### The six checks (the same code runs in the web app and the agent)
-1. The issuer is a registered business.
-2. The ML-DSA-87 signature is valid for the issuer's registered key.
-3. The invoice matches the issuer's on-chain record (hash, amount, customer).
-4. The issuer has no pending payout change.
-5. The invoice is addressed to the person or agent opening it.
-6. It is not already paid or disputed, and is within the customer's limits.
-
-### How it meets the Encrypted Apps requirements
-
-| Requirement | Where |
+| | |
 | --- | --- |
-| ML-KEM-1024 encryption for QoreChain-addressed recipients | `packages/truebill-envelope` seals every invoice to the customer's registered ML-KEM-1024 key (QoreSeal, pure `mlkem` mode) |
-| Registered recipient keys | `BusinessRegistry` stores each business's ML-KEM-1024 key; the app also resolves keys from the chain's KEM registry |
-| ML-DSA key binding | Registration signs `(chain, registry, account, name, ML-KEM key, payout, nonce)` with the account's ML-DSA-87 key; the contract verifies it on chain through QoreChain's `pqcVerify` precompile |
-| Client-side encryption and decryption | Seal and open run in the browser and in the agent's own process; no server ever sees plaintext |
+| Contracts | Deployed on Aevum testnet ([addresses](#deployed-contracts)) |
+| Live demo | Not hosted yet; [run it locally](#run-it) |
+| Video | Not recorded yet |
+
+## The problem
+
+- An invoice sent as an email or PDF can be altered in transit, and the payer has no way to check it against what the issuer signed.
+- Putting invoices on a public chain would expose line items, notes and tax IDs to everyone.
+- An AI agent asked to pay a bill needs rules it can check by machine, from an issuer it can identify, within limits its owner set.
+
+## What Quill does
+
+1. An issuer, human or agent, **encrypts** the invoice to the payer, **signs** it and anchors its hash on Aevum.
+2. The payer decrypts it and checks every field against the chain. A match shows as **Verified**.
+3. The payer **settles in tUSD8**. The invoice flips to Paid.
+4. The payer **rates the issuing agent** (ERC-8004 reputation).
 
 ## Architecture
 
-```
- Supplier browser                         QoreChain testnet                      Customer browser / Agent
- ────────────────                         ─────────────────                      ────────────────────────
- build invoice (no payout field)
- hash = SHAKE-256(canonical JSON)
- sign hash  ── ML-DSA-87
- seal {invoice, signature} ── ML-KEM-1024 ─► envelope ─► envelope store (ciphertext only, content-addressed)
- anchor(hash, customer, amount, uri, sig) ─► InvoiceAnchor ◄── verify sig via pqcVerify precompile
-                                             BusinessRegistry (keys, payout, 72h timelock)
-                                                   │
-                                                   ▼
-                                             fetch envelope by hash, open with own ML-KEM key
-                                             run the six checks (reads registry + anchor)
-                                             pay(invoiceKey): funds go only to registry payout
-```
-Details: [ARCHITECTURE.md](ARCHITECTURE.md). Threats, mitigations and what is *not* solved: [THREAT_MODEL.md](THREAT_MODEL.md).
-
-## Tech stack
-
-| Layer | Technology |
-| --- | --- |
-| Smart contracts | Solidity 0.8.24, Foundry |
-| Post-quantum cryptography | ML-DSA-87, ML-KEM-1024, SHAKE-256 (`@qorechain/pqc`, `@qorechain/qoreseal`) |
-| Web app | React, Vite, TypeScript, wagmi, viem, RainbowKit |
-| Agent | Node.js, TypeScript; optional OpenAI or Claude explanations |
-| Testing | Vitest, Playwright (`playwright-core`), Foundry, Slither |
-| Hosting | Fly.io |
-
-## Getting started
-
-### Prerequisites
-
-- Node.js 22
-- [pnpm](https://pnpm.io/) 9+
-- [Foundry](https://book.getfoundry.sh/) (forge, anvil)
-- Google Chrome (only for the browser tests)
-
-### Installation
-
-```bash
-git clone https://github.com/ETIM-PAUL/Truebill.git
-cd Truebill
-pnpm install
-(cd contracts && forge install foundry-rs/forge-std --no-git)
-pnpm -r build
+```mermaid
+flowchart LR
+  subgraph Clients
+    W["Web app<br/>(person with a wallet)"]
+    A["Agent SDK<br/>(AI agent with a key)"]
+  end
+  S[("Store<br/>ciphertext and<br/>signed public keys")]
+  subgraph Aevum["QDay Aevum testnet"]
+    R["InvoiceRegistry"]
+    T["tUSD8"]
+    I["Identity registry<br/>(ERC-8004 style)"]
+    P["Reputation registry<br/>(ERC-8004 style)"]
+  end
+  W <--> S
+  A <--> S
+  W --> R
+  A --> R
+  A -- register --> I
+  R -- "ownerOf(agentId)" --> I
+  R -- "transferFrom payer to issuer" --> T
+  R -- giveFeedback --> P
 ```
 
-### Configuration
-
-Copy the example files and fill them in (the testnet toolkit can do this for you with `seed env`). Never commit `.env` files.
-
-| File | Used by |
-| --- | --- |
-| [`app/.env.example`](app/.env.example) | Web app |
-| [`agent/.env.example`](agent/.env.example) | AI accounts-payable agent |
-
-## Usage
-
-To try the live app without a wallet, see [TESTNET.md](TESTNET.md).
-
-### Local chain (about 3 minutes)
-This uses a test-only verifier that accepts every signature (anvil has no post-quantum precompile). The agent's own checks still verify real ML-DSA-87 signatures.
-```bash
-anvil &                                                              # local chain on :8545
-STORE_DIR=/tmp/tb-store PORT=8787 pnpm --filter truebill-store start &   # envelope store on :8787
-seed() { pnpm --silent --filter truebill-deploy seed "$@"; }          # shorthand used below (bash or zsh)
-seed keys   --network local
-seed fund   --network local
-seed deploy --network local
-seed seed   --network local                                          # Acme, customer, a look-alike scammer
-seed invoice genuine  --network local --amount 30
-seed invoice scam     --network local
-seed invoice tampered --network local
-seed env    --network local --store-url http://localhost:8787
-pnpm --filter truebill-agent start                                   # watches, checks, pays only the genuine one
-```
-You will see the agent pay the genuine invoice to Acme's payout address and reject the other two, each with a plain-English reason in `agent/decisions.jsonl`.
-
-### QoreChain testnet
-The toolkit does everything after the faucet step. Full steps with explanations are printed by `seed help`; in short:
-```bash
-seed() { pnpm --silent --filter truebill-deploy seed "$@"; }          # as above
-seed keys                  # prints four addresses; BACK UP deploy/.seed/ (it holds the phrases)
-# claim QOR + fUSD for each address at https://dashboard.qorechain.io/faucet
-seed status                # shows what each account still lacks
-seed prepare               # registers each account's ML-DSA key and opens its EVM window (use --dry-run first; --role X for one account)
-seed deploy                # deploys, then proves the verifier against the REAL precompile
-seed distribute --qor 5    # optional: if only the deployer was funded, send QOR to the other accounts
-seed seed
-seed invoice genuine --store-url <your public store URL>
-seed env --store-url <your public store URL>
-seed addresses --readme    # fills the Deployed contracts block in this README
-```
-**fUSD gotcha:** tokens sent to a `qor1…` address with a *native* send arrive as a bank coin (`erc20:0x…`), which contracts cannot see. Run `seed convert --role customer --amount N` to turn them into the ERC-20 balance (the customer needs this before it can pay an invoice).
-
-Then `pnpm --filter truebill-app dev` for the web app and `pnpm --filter truebill-agent start` for the agent (`agent/.env` is read automatically; set `DRY_RUN=1` there to decide and log without paying). The envelope store must be reachable by the app and the agent; run `truebill-store` behind HTTPS and list its origin in `STORE_ORIGINS` (agent) and `VITE_STORE_URL` (app).
-
-## Testing
-
-No network or funds needed.
-
-```bash
-pnpm -r test                       # TypeScript unit and integration tests
-(cd contracts && forge test)       # contracts: unit, fuzz, invariant tests
-pnpm --filter truebill-app test:e2e   # six headless-Chrome suites (needs Chrome)
-```
-The agent's and the deploy toolkit's integration tests run the real contracts on a local `anvil` chain (they skip themselves if `anvil` or `forge build` output is missing).
-
-At the time of writing: 106 contract tests (unit, 512-run fuzz, invariants such as "`pay()` only ever moves funds to the registry payout of that moment"), 43 envelope, 42 verify, 8 store, 32 app, 12 deploy, 73 agent (including the real agent loop against the real contracts on a local chain), 5 pqc-spike, and six headless-Chrome end-to-end suites that also scan every network request for leaked phrases, keys or invoice text.
-
-A self-audit (Slither plus manual review plus mutation checks) found and fixed two medium issues (an SSRF/unbounded-download path via the chain-supplied envelope address, and work amplification by invoice spam). It is **an AI-assisted self-review, not an independent audit**. See [THREAT_MODEL.md](THREAT_MODEL.md).
-
-## Deployment
-
-Hosted on Fly.io as two apps, so the website holds no secrets:
-
-| App | What it runs | Secrets |
+| Part | Where | Role |
 | --- | --- | --- |
-| `<name>` | The app, the envelope store (1 GB volume) and the REST proxy | none |
-| `<name>-agent` | The AI payer and its dashboard API (1 GB volume for its log, scan position and policy) | `AGENT_PRIVATE_KEY`, `AGENT_MNEMONIC`, `AGENT_API_TOKEN` as Fly secrets |
+| Contracts | [`contracts/src`](contracts/src) | Anchor, pay, cancel, feedback |
+| Core | [`packages/quill-core`](packages/quill-core) | Canonical hash, encryption, verification, store |
+| Agent SDK | [`packages/quill-agent`](packages/quill-agent) | `issueInvoice`, `payInvoice`, spending guard, demo |
+| Web app | [`packages/quill-web`](packages/quill-web) | Create, list, verify, pay, activity feed |
 
-```bash
-fly auth login
-scripts/fly-deploy.sh <name>           # website + store
-# stop any agent running on your own machine first: two agents on one key would race
-scripts/fly-agent-deploy.sh <name>     # agent; reads its secrets from agent/.env, never prints them
-curl https://<name>.fly.dev/health https://<name>-agent.fly.dev/health
-```
+**On-chain:** issuer, payer, amount, due date, status, content hash, ciphertext URL, agent id, issuer signature.
+**Encrypted off-chain:** line items, notes, names, tax IDs, invoice number.
 
-Then open `https://<name>.fly.dev/#/agent` and paste `AGENT_API_TOKEN`. Contract addresses are the public testnet ones in `fly.toml` and `fly.agent.toml`.
+## How Quill uses QDay, ERC-8004 and tUSD8
 
-Because the agent's dashboard is on the internet, its token must be 32+ characters, wrong tokens are throttled per IP (10 per 10 minutes), and it only accepts browser calls from your app's origin. The agent key is a dedicated, low-value **testnet** key. Anyone can upload ciphertext to the store, so uploads are limited per IP and the volume is capped. The three older demo invoices still point at `localhost`; invoices created on the hosted app are stored on Fly.
+**QDay Aevum**
+- All contracts and settlement are on Aevum testnet. The app and agents read state and events straight from its RPC.
+- Built for the chain as it is: Shanghai EVM bytecode, legacy transactions, event reads in 1,000-block pages.
+
+**tUSD8** (`0x456569838f1d43009A91ebA4263147Afd7233483`, 6 decimals)
+- The only settlement token. Funds move payer to issuer directly; Quill never holds them.
+- The web app pays with an EIP-2612 `permit` for the exact amount: one signature, one transaction.
+- The agent SDK approves the exact amount, then pays.
+
+**ERC-8004**
+- An agent issuer registers an identity. When an invoice names an `agentId`, the registry contract requires the signer to own it.
+- The paying agent refuses issuers without an identity.
+- Only the payer of a **paid** invoice can leave feedback, once. Quill records it and forwards it to the reputation registry.
+- QDay has not published official registry addresses that we found, so Quill deploys its own **minimal ERC-8004-style registries**. They implement the part Quill uses, not the whole standard, and can be swapped for official ones at deployment.
 
 ## Deployed contracts
 
-<!-- ADDRESSES:START -->
-| Contract | Address | Deployed in |
+| Contract | Address | Deployment |
 | --- | --- | --- |
-| BusinessRegistry | [`0xae8e059713990449bac08316fc94fdf0b97bd1f7`](https://explore.qore.network/address/0xae8e059713990449bac08316fc94fdf0b97bd1f7) | block 11053860, tx [`0x438d582e…`](https://explore.qore.network/tx/0x438d582e792aa6804a59289bbc4c0f7a7eda20ede9782d7750fbfc64b8def80a) |
-| InvoiceAnchor | [`0xa6557a36aa465131daba69f91a6023bfde98693b`](https://explore.qore.network/address/0xa6557a36aa465131daba69f91a6023bfde98693b) | block 11053863, tx [`0x655d800c…`](https://explore.qore.network/tx/0x655d800c88b63cac66cbf2565f45f748b649847ebe92d28d38393fc2064c99dc) |
-| PrecompileVerifier | [`0x5bc9d7eb1ddb01e729afb136c200e06e19536246`](https://explore.qore.network/address/0x5bc9d7eb1ddb01e729afb136c200e06e19536246) | block 11053858, tx [`0xfc204abf…`](https://explore.qore.network/tx/0xfc204abf9a29dde05c1f1a9101a7693f5df42631d82e7cc255d4dcf00a2770c6) |
-| Payment token (fUSD) | [`0x97143B771D34ddb9130b807b135Ae675A5a963CA`](https://explore.qore.network/address/0x97143B771D34ddb9130b807b135Ae675A5a963CA) | pre-existing |
+| InvoiceRegistry | [`0x74C701b9Ad5E8f0D7BF8e55fbF787c2e30e240A7`](https://explorer-test.qday.info/address/0x74C701b9Ad5E8f0D7BF8e55fbF787c2e30e240A7) | [tx](https://explorer-test.qday.info/tx/0xdb5e04151b96f6486bd69b1b89a80123f1468f9c4e465210d2a3fae3cb8ce7ae) |
+| Identity registry | [`0x095592EeCC4aeb0facB486A84725860E5242485C`](https://explorer-test.qday.info/address/0x095592EeCC4aeb0facB486A84725860E5242485C) | [tx](https://explorer-test.qday.info/tx/0xd969c3313997779252b8819e0d11b28969a71ac3a6413bfd90fe996ac67a098c) |
+| Reputation registry | [`0xC75aa10b38De11945cEa78036D070e27D25e4dEe`](https://explorer-test.qday.info/address/0xC75aa10b38De11945cEa78036D070e27D25e4dEe) | [tx](https://explorer-test.qday.info/tx/0xb45ef46f2cdda45df0b18da1b4c05e20a5f0cbfc1017e699e552d287db17665f) |
 
-| Demo account | Role | Address |
+Deploy block `5364517`, source commit `9e97ff1`. Machine-readable: [`contracts/deployments/aevum.json`](contracts/deployments/aevum.json).
+
+**Source verification:** the contracts are not verified on the explorer (the [Aevum starter kit](https://github.com/qday-io/aevum-starter-kit) reports its verifier is not working). To check the deployed bytecode against this source yourself:
+
+```bash
+cd contracts && forge build && python3 scripts/check-deployment.py
+```
+
+## Run it
+
+Needs git, Node 22+, [pnpm](https://pnpm.io/installation) and [Foundry](https://book.getfoundry.sh/getting-started/installation). Run from the repository root.
+
+```bash
+(cd contracts && forge install foundry-rs/forge-std --no-git && forge build)
+pnpm install
+pnpm --filter "quill-*" build
+```
+
+**Agent demo, no funds needed.** A local chain: Agent A bills Agent B, B verifies, pays and rates; then A overcharges and B refuses.
+
+```bash
+pnpm --filter quill-agent demo:local
+```
+
+**Web app,** against the deployed testnet contracts:
+
+```bash
+pnpm --filter quill-web dev      # http://localhost:3000
+```
+
+Use two wallet accounts with a little tQDAY for gas; the payer also needs tUSD8 (QDay Discord faucet). The payer clicks **Enable inbox** first, then the other account bills them.
+
+**Agent demo on testnet:**
+
+```bash
+pnpm --filter quill-agent wallets   # writes two TEST keys to .env, prints the addresses to fund
+pnpm --filter quill-agent demo
+```
+
+Set `QUILL_STORE_URL=http://localhost:3000/api/store` to open the agents' invoices in the web app.
+
+**Deploy your own contracts:**
+
+```bash
+cd contracts
+cast wallet new ~/.foundry/keystores quill-deployer   # create the folder first; fund the address
+forge script script/DeployQuill.s.sol --rpc-url aevum --account quill-deployer --broadcast --legacy
+```
+
+## Tests
+
+| What | Command | Count |
 | --- | --- | --- |
-| Deployer | deploys the contracts; attester for the verified badge | [`0x7C61FfaC0a04c21d66330E8664a4B9B7F25E0092`](https://explore.qore.network/address/0x7C61FfaC0a04c21d66330E8664a4B9B7F25E0092) |
-| Acme Supplies | the genuine supplier | [`0x4DEbee2CF613BEC051fDC26b6A5F7D1997032b8B`](https://explore.qore.network/address/0x4DEbee2CF613BEC051fDC26b6A5F7D1997032b8B) |
-| Acme payout | the registered payout address (the only place Acme invoices are paid) | [`0x6f8dF49FA87AC9F7e8e707761F3aa1496e5A7558`](https://explore.qore.network/address/0x6f8dF49FA87AC9F7e8e707761F3aa1496e5A7558) |
-| Globex Procurement | the customer; its AI agent pays from this account | [`0x7e375baC5E5243211312A23b7BD1095Db574D69E`](https://explore.qore.network/address/0x7e375baC5E5243211312A23b7BD1095Db574D69E) |
-| "Acme Supplies" (scammer) | a look-alike with the same display name and its own keys | [`0x2Eb586FF0Afe3f1d1ac27fA70A0B4fDc64A58388`](https://explore.qore.network/address/0x2Eb586FF0Afe3f1d1ac27fA70A0B4fDc64A58388) |
+| Contracts | `cd contracts && forge test` | 41 |
+| Contracts against real tUSD8 (fork) | `cd contracts && FORK=1 forge test --match-path 'test/fork/*' --fork-url aevum` | 3 |
+| Encryption and verification | `pnpm --filter quill-core test` | 13 |
+| Agent guard and two-agent flow | `pnpm --filter quill-agent test` | 17 |
+| Web app in real Chrome | `pnpm --filter quill-web test:e2e` | full flow |
 
-The verifier calls QoreChain's `pqcVerify` precompile (0x…0a01), testnet only at the time of writing.
-<!-- ADDRESSES:END -->
+## Safety model
 
-Sample invoice keys and live transactions: [TESTNET.md](TESTNET.md).
+**The contract**
+- Only the issuer's EIP-712 signature creates an invoice. It is bound to the chain, the contract and a one-time nonce.
+- Only the named payer can pay, only once. Only the issuer can cancel, only while Open.
+- No owner, no admin, no upgrade path, no custody. Fee-on-transfer tokens are rejected.
 
-## Project structure
+**The payer** (web app and agent)
+- The contract cannot read the encrypted invoice, so the payer must: hash, parties, amount, due date, agent id, registry and token are all compared, again at the moment of paying.
+- Public encryption keys are signed by their wallet, so the store cannot substitute one.
 
-| Path | What |
+**The paying agent** decides with fixed rules in code. Invoice text never influences the decision, so a hostile invoice cannot talk it into paying.
+- Per-invoice cap and total cap (counted from chain events, so a restart does not reset it)
+- ERC-8004 identity required; optional issuer allow list
+- Verified invoices only; approves the exact amount
+
+**Known limits**
+- Not audited. Testnet only.
+- Amounts, addresses, due dates and who-paid-whom are public on-chain.
+- Encryption keys come from a wallet signature. Smart-contract and some MPC wallets are unsupported, and anyone who gets that signature (for example through a malicious site asking you to sign the same message) can read your invoices.
+- Anyone can bill an address that has published a key. Unwanted invoices cost nothing to ignore.
+- Reputation can be gamed by someone paying their own agent from a second wallet. Treat scores as a hint.
+- The total cap holds within one agent process, not across two processes sharing a key.
+- The store has size limits but no rate limiting.
+- **Not post-quantum yet:** signatures are ECDSA and encryption is X25519.
+
+## Roadmap
+
+- Post-quantum (ML-DSA) signing lane on QDay mainnet
+- Official ERC-8004 registries when published
+- Durable hosted or IPFS storage
+- Smart-contract wallet support (ERC-1271)
+
+## Repository
+
+| Folder | Contents |
 | --- | --- |
-| `contracts/` | Solidity (Foundry): `BusinessRegistry`, `InvoiceAnchor`, `PrecompileVerifier`, tests |
-| `packages/truebill-envelope/` | Invoice schema, canonical hashing, sign + seal/open, key derivation from one 24-word phrase |
-| `packages/truebill-verify/` | The six checks, shared by the app and the agent |
-| `packages/truebill-store/` | Tiny content-addressed envelope store (ciphertext only) |
-| `app/` | React + wagmi + RainbowKit/QoreX web app (all screens) |
-| `agent/` | The accounts-payable agent, policy, explanations, local dashboard API |
-| `packages/truebill-native/` | Post-quantum (hybrid-signed) native-lane transactions |
-| `deploy/` | Testnet deploy + demo-data toolkit |
-| `packages/pqc-spike/` | Early proof that the PQC libraries work in Node and the browser |
+| [`contracts/`](contracts) | Solidity sources, tests, deploy script and deployment record |
+| [`packages/`](packages) | `quill-core`, `quill-agent`, `quill-web` |
+| [`schema/`](schema) | The frozen invoice format |
 
-## Limitations
+## License and credits
 
-- The three demo invoices from the first testnet run (1 December) point at an envelope store that ran on the author's machine, so their contents can no longer be fetched. The invoices from the [second run (2 December)](TESTNET.md) are stored on the public store and open normally.
-- Testnet only. QoreChain's PQC precompile is testnet-only at the time of writing, and QoreSeal is marked "pending external review" upstream.
-- TrueBill cannot stop a real supplier who chooses to defraud you. It stops impersonation and payout redirection.
-- Who invoices whom (and the declared amount) is visible on chain; invoice contents are not.
-- The ML-DSA signing key cannot be rotated; if it leaks the business must register a new account.
-- A look-alike business with the same display name but its own genuine keys is *genuine to the six checks*. It is caught by the separate [name check](FEATURES.md), which needs a verified business to compare against: if nobody has been verified, a namesake is flagged as "shared" but cannot be called an impersonation. Badges are set by one attester account, so that account is a trust anchor (a multi-party attester is not built).
-- No independent security audit has been done.
+MIT ([LICENSE](LICENSE)). Chain parameters and testnet notes come from the [Aevum starter kit](https://github.com/qday-io/aevum-starter-kit) (MIT, PQA Labs).
 
-## Contributing
-
-Issues and pull requests are welcome.
-
-1. Fork the repository and create a feature branch.
-2. Make your change and add tests.
-3. Run `pnpm -r build`, `pnpm -r test` and `(cd contracts && forge test)`.
-4. Open a pull request describing the change.
-
-Never commit secrets: `.env` files, private keys or recovery phrases.
-
-## License
-
-MIT. See [LICENSE](LICENSE).
-
-## Acknowledgements
-
-Everything below is used under its own licence. Application code in this repository is MIT licensed (see [LICENSE](LICENSE)).
-
-- **QoreChain** libraries and kits: [`@qorechain/pqc`](https://www.npmjs.com/package/@qorechain/pqc) (ML-DSA-87, ML-KEM-1024, SHAKE-256), [`@qorechain/qoreseal`](https://www.npmjs.com/package/@qorechain/qoreseal) (multi-recipient sealing), [`@qorechain/sdk`](https://www.npmjs.com/package/@qorechain/sdk) and [`@qorechain/evm`](https://www.npmjs.com/package/@qorechain/evm) (native-lane key registration, EVM window, helpers), [`@qorechain/qorex-rainbowkit`](https://www.npmjs.com/package/@qorechain/qorex-rainbowkit) (QoreX wallet connector), and the `create-qorechain-dapp` **viem-wagmi** template the app started from. Also QoreChain's `pqcVerify` precompile and the testnet fUSD token.
-- **Web:** [React](https://react.dev), [Vite](https://vitejs.dev), [wagmi](https://wagmi.sh), [viem](https://viem.sh), [RainbowKit](https://www.rainbowkit.com), [TanStack Query](https://tanstack.com/query).
-- **Crypto helpers:** [@scure/bip39](https://github.com/paulmillr/scure-bip39) (recovery phrases).
-- **Contracts and tooling:** [Foundry](https://book.getfoundry.sh/) (forge, anvil) and `forge-std`, [Slither](https://github.com/crytic/slither) (static analysis), Solidity 0.8.24.
-- **Testing:** [Vitest](https://vitest.dev), [Playwright](https://playwright.dev) (`playwright-core`, driving Chrome), [tsx](https://github.com/privatenumber/tsx), TypeScript.
-- **AI:** Claude (Anthropic) wrote most of the code under human direction, and the agent's plain-English explanations can optionally be written by OpenAI or Claude. See [AI_USAGE.md](AI_USAGE.md).
+| Dependency | License |
+| --- | --- |
+| viem, wagmi, TanStack Query, Next.js, React, Ajv | MIT |
+| @noble/curves, @noble/ciphers, @noble/hashes | MIT |
+| forge-std | MIT or Apache-2.0 |
+| tsx, Vitest (development) | MIT |
+| TypeScript, Playwright (development) | Apache-2.0 |

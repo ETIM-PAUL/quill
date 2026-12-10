@@ -18,6 +18,7 @@ jobs:
           cache: pnpm
       - run: pnpm install --no-frozen-lockfile
       - run: pnpm -r build
+      # The chain tests skip here without Foundry; run them locally.
       - run: pnpm -r test
 
   contracts:
