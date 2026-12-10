@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "salt": "0x9f2c1d7a4b8e3f60a1d5c7e9b2f4a6c8d0e1f3a5b7c9d1e3f5a7b9c1d3e5f7a9",
+  "chainId": 44005,
+  "registry": "0x0000000000000000000000000000000000000001",
+  "currency": {
+    "symbol": "tUSD8",
+    "address": "0x456569838f1d43009A91ebA4263147Afd7233483",
+    "decimals": 6
+  },
+  "invoiceNumber": "INV-0001",
+  "issuer": {
+    "address": "0x00000000000000000000000000000000000000A1",
+    "name": "Agent A (API seller)",
+    "agentId": "1"
+  },
+  "payer": {
+    "address": "0x00000000000000000000000000000000000000B2",
+    "name": "Agent B (API buyer)"
+  },
+  "amount": "2500000",
+  "issuedAt": 1796000000,
+  "dueDate": 1796600000,
+  "lineItems": [
+    { "description": "API calls, 1000 x /v1/search", "quantity": "1000", "unitAmount": "2000" },
+    { "description": "Priority support", "quantity": "1", "unitAmount": "500000" }
+  ],
+  "notes": "Example only. Registry and party addresses are placeholders."
+}

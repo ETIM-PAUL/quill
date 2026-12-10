@@ -19,3 +19,6 @@ depth = 64
 # QoreChain testnet (chain id 9800). Override with env vars when deploying.
 [rpc_endpoints]
 qore_testnet = "https://evm-testnet.qore.host"
+
+# Quill: QDay Aevum testnet (chain id 44005). Use --legacy when sending.
+aevum = "https://rpc-test.qday.info"
