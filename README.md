@@ -27,6 +27,14 @@ Encrypted, verifiable invoices settled in tUSD8. Spec: [docs/invoice-spec.md](do
 Deploy block 5364517, source commit `9e97ff1`, token tUSD8 `0x456569838f1d43009A91ebA4263147Afd7233483`.
 The identity and reputation registries are Quill's own minimal ERC-8004-style ones, not official QDay registries.
 
+**Agent demo** (needs Foundry and `forge build` in `contracts/`; no funds or network):
+
+```bash
+pnpm install && pnpm --filter quill-core build && pnpm --filter quill-agent demo:local
+```
+
+**Safety model.** The paying agent decides with fixed rules, never from invoice text: per-invoice and total spending caps, ERC-8004 identity required, invoice must decrypt and match the chain, exact-amount token approval. Limits: encryption keys come from a wallet signature, so smart-contract and some MPC wallets are unsupported, and signing the same message on a malicious site would expose your invoices. The ciphertext store has no rate limiting.
+
 ## Table of contents
 
 - [Screenshots](#screenshots)

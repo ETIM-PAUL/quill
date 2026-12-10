@@ -7,6 +7,15 @@ export const invoiceRegistryAbi = parseAbi([
   "function getInvoice(uint256 id) view returns (InvoiceRecord)",
   "function invoiceDigest(InvoiceInput inv) view returns (bytes32)",
   "function payInvoice(uint256 id)",
+  "function leaveFeedback(uint256 id, uint8 score, string feedbackURI, bytes32 feedbackHash)",
+  "event InvoicePaid(uint256 indexed id, address indexed payer, address indexed issuer, uint128 amount)",
+  "error NotPayer()",
+  "error NotOpen()",
+  "error TransferFailed()",
+  "error BadSignature()",
+  "error NonceUsed()",
+  "error AgentIdentityMismatch()",
+  "error FeedbackAlreadyGiven()",
   "event InvoiceCreated(uint256 indexed id, address indexed issuer, address indexed payer, uint128 amount, uint64 dueDate, bytes32 contentHash, uint256 agentId, string encryptedURI)",
 ]);
 
