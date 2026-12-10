@@ -1,0 +1,15 @@
+{
+  "chainId": 44005,
+  "deployBlock": 5364517,
+  "sourceCommit": "9e97ff1db7ad016d64d2d8a3592ca27970edb58c",
+  "deployer": "0xf8a9E0D0Fc96EF48919B48310BaE6b0037292eC9",
+  "tUSD8": "0x456569838f1d43009A91ebA4263147Afd7233483",
+  "InvoiceRegistry": "0x74C701b9Ad5E8f0D7BF8e55fbF787c2e30e240A7",
+  "IdentityRegistry": "0x095592EeCC4aeb0facB486A84725860E5242485C",
+  "ReputationRegistry": "0xC75aa10b38De11945cEa78036D070e27D25e4dEe",
+  "transactions": {
+    "InvoiceRegistry": "0xdb5e04151b96f6486bd69b1b89a80123f1468f9c4e465210d2a3fae3cb8ce7ae",
+    "ReputationRegistry": "0xb45ef46f2cdda45df0b18da1b4c05e20a5f0cbfc1017e699e552d287db17665f",
+    "IdentityRegistry": "0xd969c3313997779252b8819e0d11b28969a71ac3a6413bfd90fe996ac67a098c"
+  }
+}

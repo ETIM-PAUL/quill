@@ -14,6 +14,19 @@ Built for the [Build Before Q-Day](https://build.qorechain.io/) hackathon, **Enc
 
 **Live demo:** <https://truebill.lysthq.com>
 
+## Quill on QDay Aevum testnet (chain 44005)
+
+Encrypted, verifiable invoices settled in tUSD8. Spec: [docs/invoice-spec.md](docs/invoice-spec.md).
+
+| Contract | Address | Deployed |
+| --- | --- | --- |
+| InvoiceRegistry | [`0x74C701b9Ad5E8f0D7BF8e55fbF787c2e30e240A7`](https://explorer-test.qday.info/address/0x74C701b9Ad5E8f0D7BF8e55fbF787c2e30e240A7) | [tx](https://explorer-test.qday.info/tx/0xdb5e04151b96f6486bd69b1b89a80123f1468f9c4e465210d2a3fae3cb8ce7ae) |
+| IdentityRegistry | [`0x095592EeCC4aeb0facB486A84725860E5242485C`](https://explorer-test.qday.info/address/0x095592EeCC4aeb0facB486A84725860E5242485C) | [tx](https://explorer-test.qday.info/tx/0xd969c3313997779252b8819e0d11b28969a71ac3a6413bfd90fe996ac67a098c) |
+| ReputationRegistry | [`0xC75aa10b38De11945cEa78036D070e27D25e4dEe`](https://explorer-test.qday.info/address/0xC75aa10b38De11945cEa78036D070e27D25e4dEe) | [tx](https://explorer-test.qday.info/tx/0xb45ef46f2cdda45df0b18da1b4c05e20a5f0cbfc1017e699e552d287db17665f) |
+
+Deploy block 5364517, source commit `9e97ff1`, token tUSD8 `0x456569838f1d43009A91ebA4263147Afd7233483`.
+The identity and reputation registries are Quill's own minimal ERC-8004-style ones, not official QDay registries.
+
 ## Table of contents
 
 - [Screenshots](#screenshots)
