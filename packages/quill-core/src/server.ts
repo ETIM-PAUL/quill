@@ -1,84 +1,41 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
-import { createServer, type IncomingMessage, type Server } from "node:http";
-import { join } from "node:path";
-import { isAddress } from "viem";
-import { verifyKeyRecord, type KeyRecord } from "./keys.js";
-import { blobId, MAX_BLOB_BYTES } from "./store.js";
+import { createServer, type Server } from "node:http";
+import { dirname, join } from "node:path";
+import { Readable } from "node:stream";
+import { handleStore, type Backend } from "./handler.js";
 
-async function readBody(req: IncomingMessage, limit: number): Promise<Buffer | null> {
-  const chunks: Buffer[] = [];
-  let size = 0;
-  for await (const chunk of req) {
-    size += (chunk as Buffer).length;
-    if (size <= limit) chunks.push(chunk as Buffer); // keep draining so the 413 can be delivered
-  }
-  return size <= limit ? Buffer.concat(chunks) : null;
+export { handleStore, type Backend };
+
+/** Files on disk. Keys are produced by the handler's strict routes, never taken raw from a URL. */
+export function fileBackend(dataDir: string): Backend {
+  return {
+    read: (key) => readFile(join(dataDir, key)).catch(() => null),
+    async write(key, data) {
+      const file = join(dataDir, key);
+      await mkdir(dirname(file), { recursive: true });
+      await writeFile(file, data);
+    },
+  };
 }
 
-/**
- * A minimal content-addressed store for ciphertext and signed key records. It sees no plaintext.
- * It has size limits but no rate limiting: put one in front of it before exposing it widely.
- */
+/** Stand-alone Node server over `fileBackend`. */
 export async function createStoreServer(dataDir: string): Promise<Server> {
-  const blobs = join(dataDir, "blobs");
-  const keys = join(dataDir, "keys");
-  await mkdir(blobs, { recursive: true });
-  await mkdir(keys, { recursive: true });
-
+  const backend = fileBackend(dataDir);
   return createServer(async (req, res) => {
-    const send = (status: number, body: string | Buffer = "", type = "application/json") => {
-      res.writeHead(status, {
-        "content-type": type,
-        "access-control-allow-origin": "*",
-        "access-control-allow-methods": "GET,POST,PUT",
-        "x-content-type-options": "nosniff",
-      });
-      res.end(body);
-    };
     try {
-      const path = new URL(req.url ?? "/", "http://store").pathname;
-      if (req.method === "OPTIONS") return send(204);
-
-      if (req.method === "POST" && path === "/blobs") {
-        const body = await readBody(req, MAX_BLOB_BYTES);
-        if (!body?.length) return send(body ? 400 : 413);
-        const id = blobId(body);
-        await writeFile(join(blobs, id), body);
-        return send(201, JSON.stringify({ id }));
-      }
-
-      const blob = /^\/blobs\/([0-9a-f]{64})$/.exec(path);
-      if (req.method === "GET" && blob) {
-        const data = await readFile(join(blobs, blob[1]!)).catch(() => null);
-        return data ? send(200, data, "application/octet-stream") : send(404);
-      }
-
-      if (req.method === "PUT" && path === "/keys") {
-        const body = await readBody(req, 4096);
-        if (!body) return send(413);
-        let record: KeyRecord;
-        try {
-          record = JSON.parse(body.toString("utf8")) as KeyRecord;
-        } catch {
-          return send(400);
-        }
-        // Only the wallet itself can set its key.
-        if (!isAddress(record?.address, { strict: false }) || !(await verifyKeyRecord(record, record.address))) {
-          return send(403);
-        }
-        await writeFile(join(keys, record.address.toLowerCase()), JSON.stringify(record));
-        return send(204);
-      }
-
-      const key = /^\/keys\/(0x[0-9a-fA-F]{40})$/.exec(path);
-      if (req.method === "GET" && key) {
-        const data = await readFile(join(keys, key[1]!.toLowerCase())).catch(() => null);
-        return data ? send(200, data) : send(404);
-      }
-
-      return send(404);
+      const url = new URL(req.url ?? "/", "http://store");
+      const hasBody = req.method !== "GET" && req.method !== "HEAD";
+      const request = new Request(url, {
+        method: req.method,
+        ...(hasBody ? { body: Readable.toWeb(req) as ReadableStream, duplex: "half" } : {}),
+      } as RequestInit);
+      const response = await handleStore(request, url.pathname, backend);
+      const headers: Record<string, string> = {};
+      response.headers.forEach((value, name) => (headers[name] = value));
+      res.writeHead(response.status, headers);
+      res.end(Buffer.from(await response.arrayBuffer()));
     } catch {
-      return send(500);
+      res.writeHead(500).end();
     }
   });
 }

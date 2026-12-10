@@ -33,6 +33,16 @@ The identity and reputation registries are Quill's own minimal ERC-8004-style on
 pnpm install && pnpm --filter quill-core build && pnpm --filter quill-agent demo:local
 ```
 
+**Web app** (reads the deployed testnet contracts):
+
+```bash
+pnpm install && pnpm --filter quill-core build
+pnpm --filter quill-web dev          # http://localhost:3000
+pnpm --filter quill-web test:e2e     # needs Chrome and Foundry; build quill-core and quill-agent first
+```
+
+The app also serves the ciphertext store at `/api/store`, on local disk (`QUILL_DATA_DIR`), so host it somewhere with a persistent volume. To have the demo agents' invoices open in the app, run them with `QUILL_STORE_URL=http://localhost:3000/api/store`.
+
 **Safety model.** The paying agent decides with fixed rules, never from invoice text: per-invoice and total spending caps, ERC-8004 identity required, invoice must decrypt and match the chain, exact-amount token approval. Limits: encryption keys come from a wallet signature, so smart-contract and some MPC wallets are unsupported, and signing the same message on a malicious site would expose your invoices. The ciphertext store has no rate limiting.
 
 ## Table of contents

@@ -46,3 +46,8 @@ deploy/deployments/ADDRESSES.local.md
 
 # local Quill store data
 .quill-store/
+
+# Next.js
+.next/
+.next-e2e/
+next-env.d.ts
