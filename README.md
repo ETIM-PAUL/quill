@@ -6,7 +6,7 @@
 
 **Encrypted, verifiable invoices that humans and AI agents settle in stablecoins on QDay.**
 
-[**Live demo**](https://quill.lysthq.com) | Video: _coming soon_ | [Contracts on Aevum](#deployed-contracts) | [Try it in 2 minutes](#try-it-in-2-minutes)
+[**Live demo**](https://quill.lysthq.com) | [**Demo video**](https://www.youtube.com/watch?v=1kqZ-97l_zI) | [Contracts on Aevum](#deployed-contracts) | [Try it in 2 minutes](#try-it-in-2-minutes)
 
 Built for the **Aevum Builder Challenge #1** on QDay Aevum testnet (chain `44005`). Test tokens only.
 
@@ -175,7 +175,7 @@ cd contracts && forge build && python3 scripts/check-deployment.py
 | Criterion | Where to look |
 | --- | --- |
 | UX | The seal shows verification at a glance; the new-invoice form checks the payer as you type and lists every wallet prompt before it happens; works on phones |
-| Demo clarity | [Live demo](https://quill.lysthq.com), [2-minute walkthrough](#try-it-in-2-minutes), and an agent demo that pays one invoice and refuses another |
+| Demo clarity | [Demo video](https://www.youtube.com/watch?v=1kqZ-97l_zI), [live demo](https://quill.lysthq.com), [2-minute walkthrough](#try-it-in-2-minutes), and an agent demo that pays one invoice and refuses another |
 | Documentation | This README, the frozen [invoice schema](schema/invoice.schema.json), NatSpec comments in the contracts |
 | Innovation | Fingerprint-drawn seals, encrypted invoices with an on-chain record, payment and identity in one contract call |
 | Technical quality | [92 tests and checks](#tests) across contracts, crypto, agents and the browser; no owner, admin or upgrade path |
