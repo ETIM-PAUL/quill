@@ -36,6 +36,7 @@ export default function NewInvoice() {
   const [reference, setReference] = useState("");
   const [notes, setNotes] = useState("");
   const [step, setStep] = useState(-1);
+  const [sent, setSent] = useState(false);
   const [error, setError] = useState("");
 
   const to = payer.trim();
@@ -81,6 +82,7 @@ export default function NewInvoice() {
         unitAmount: String(parseUsd(l.price)),
       }));
 
+      setSent(false);
       setStep(0);
       const key = await unlock();
       const invoice: Invoice = {
@@ -103,7 +105,11 @@ export default function NewInvoice() {
       setStep(2);
       const signature = await signInvoice(signer, input, deployment.InvoiceRegistry, chain.id);
       setStep(3);
-      const hash = await send({ address: deployment.InvoiceRegistry, abi: invoiceRegistryAbi, functionName: "createInvoice", args: [input, signature] });
+      const hash = await send(
+        { address: deployment.InvoiceRegistry, abi: invoiceRegistryAbi, functionName: "createInvoice", args: [input, signature] },
+        { eventName: "InvoiceCreated", args: { issuer: signer.address }, match: (e) => e.contentHash === input.contentHash },
+        () => setSent(true),
+      );
       const receipt = await client.getTransactionReceipt({ hash });
       const [created] = parseEventLogs({ abi: invoiceRegistryAbi, eventName: "InvoiceCreated", logs: receipt.logs });
       setStep(4);
@@ -219,7 +225,7 @@ export default function NewInvoice() {
             ))}
           </ol>
           <button className="primary" type="submit" disabled={!ready || busy}>
-            {busy ? "Check your wallet…" : "Send invoice"}
+            {busy ? (sent ? "Waiting for Aevum…" : "Check your wallet…") : "Send invoice"}
           </button>
           {!ready && <p className="quiet small">Connect a wallet on QDay Aevum to send.</p>}
           {error && <p className="error" role="alert">{error}</p>}

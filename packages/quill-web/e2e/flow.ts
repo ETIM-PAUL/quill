@@ -46,6 +46,8 @@ const env = {
 let server: ChildProcess | undefined;
 let browser: Browser | undefined;
 const pageErrors: string[] = [];
+/** False = the wallet broadcasts a transaction but never tells the page, as real wallets sometimes do. */
+let walletReplies = true;
 
 async function pageFor(account: PrivateKeyAccount): Promise<Page> {
   const context = await browser!.newContext({ viewport: { width: 1100, height: 900 } });
@@ -64,13 +66,14 @@ async function pageFor(account: PrivateKeyAccount): Promise<Page> {
         return account.signTypedData(JSON.parse(params[1]));
       case "eth_sendTransaction": {
         const tx = params[0] as { to: Hex; data: Hex; gas?: Hex };
-        return wallet.sendTransaction({
+        const hash = await wallet.sendTransaction({
           chain: null,
           to: tx.to,
           data: tx.data,
           type: "legacy",
           ...(tx.gas ? { gas: BigInt(tx.gas) } : {}),
         });
+        return walletReplies ? hash : new Promise(() => {});
       }
       default: {
         const res = await fetch(local.rpcUrl, {
@@ -150,8 +153,11 @@ try {
   await a.getByLabel("Unit price").fill("1.25");
   await a.getByLabel("Notes").fill("Thanks for the quick turnaround.");
   await shot(a, "3-new-invoice");
+  walletReplies = false;
   await a.getByRole("button", { name: "Send invoice" }).click();
   await a.waitForURL(/\/invoice\/1\?sent=1$/);
+  walletReplies = true;
+  check("a wallet that never replies does not leave Send invoice stuck", true);
   await a.getByTestId("verified").waitFor();
   check("issuer creates an invoice and sees it Verified", (await text(a)).includes("2.50 tUSD8"));
   await a.getByRole("link", { name: "New invoice" }).click();

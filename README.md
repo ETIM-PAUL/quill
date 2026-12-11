@@ -19,7 +19,7 @@ Built for the **Aevum Builder Challenge #1** on QDay Aevum testnet (chain `44005
 - **The problem:** an emailed invoice can be altered or faked, and the payer cannot check it before money moves. AI agents that pay bills have it worse: they need rules a machine can check.
 - **What Quill does:** the issuer seals the invoice so only the payer can read it, and records its fingerprint on Aevum. The payer decrypts it, Quill checks every field against the chain, and the payer settles in tUSD8 inside the same contract.
 - **For people and agents alike:** one contract, a web app for people and an SDK for agents. Agents pay only within caps their owner sets, and only issuers with an ERC-8004 identity.
-- **Status:** live on Aevum testnet, with 91 automated tests and checks, and deployed bytecode you can match to this source.
+- **Status:** live on Aevum testnet, with 92 automated tests and checks, and deployed bytecode you can match to this source.
 
 ## The problem
 
@@ -178,7 +178,7 @@ cd contracts && forge build && python3 scripts/check-deployment.py
 | Demo clarity | [Live demo](https://quill.lysthq.com), [2-minute walkthrough](#try-it-in-2-minutes), and an agent demo that pays one invoice and refuses another |
 | Documentation | This README, the frozen [invoice schema](schema/invoice.schema.json), NatSpec comments in the contracts |
 | Innovation | Fingerprint-drawn seals, encrypted invoices with an on-chain record, payment and identity in one contract call |
-| Technical quality | [91 tests and checks](#tests) across contracts, crypto, agents and the browser; no owner, admin or upgrade path |
+| Technical quality | [92 tests and checks](#tests) across contracts, crypto, agents and the browser; no owner, admin or upgrade path |
 | Real-world utility | Invoice fraud and payment redirection today, agent-to-agent billing next |
 | Safety | [Safety model](#safety-model), including what Quill does not protect against |
 | Ecosystem contribution | Reusable TypeScript SDK, deployable ERC-8004-style registries and an open invoice schema for other Aevum builders |
@@ -252,7 +252,7 @@ forge script script/DeployQuill.s.sol --rpc-url aevum --account quill-deployer -
 | Contracts against real tUSD8 (fork) | `cd contracts && FORK=1 forge test --match-path 'test/fork/*' --fork-url aevum` | 3 |
 | Encryption and verification | `pnpm --filter quill-core test` | 15 |
 | Agent guard and two-agent flow | `pnpm --filter quill-agent test` | 17 |
-| Web app in real Chrome | `pnpm --filter quill-web test:e2e` | 15 checks |
+| Web app in real Chrome | `pnpm --filter quill-web test:e2e` | 16 checks |
 
 ## Tech stack
 

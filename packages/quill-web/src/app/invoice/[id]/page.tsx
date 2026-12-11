@@ -38,6 +38,7 @@ function InvoiceView({ id }: { id: bigint }) {
   const justSent = useSearchParams().get("sent") === "1";
   const { address, ready, signer, key, unlock, send } = useQuill();
   const [busy, setBusy] = useState("");
+  const [sent, setSent] = useState(false);
   const [error, setError] = useState("");
   const [paidTx, setPaidTx] = useState("");
   const [confirmCancel, setConfirmCancel] = useState(false);
@@ -64,6 +65,7 @@ function InvoiceView({ id }: { id: bigint }) {
 
   async function act(label: string, action: () => Promise<unknown>) {
     setBusy(label);
+    setSent(false);
     setError("");
     try {
       await action();
@@ -74,6 +76,9 @@ function InvoiceView({ id }: { id: bigint }) {
       setBusy("");
     }
   }
+
+  const waiting = sent ? "Waiting for Aevum…" : "Check your wallet…";
+  const onSent = () => setSent(true);
 
   /** One signature (a permit for exactly this amount) and one transaction. */
   async function pay() {
@@ -103,12 +108,16 @@ function InvoiceView({ id }: { id: bigint }) {
     });
     const { r, s, yParity } = parseSignature(signature);
     setPaidTx(
-      await send({
-        address: deployment.InvoiceRegistry,
-        abi: invoiceRegistryAbi,
-        functionName: "payInvoiceWithPermit",
-        args: [id, deadline, 27 + yParity, r, s],
-      }),
+      await send(
+        {
+          address: deployment.InvoiceRegistry,
+          abi: invoiceRegistryAbi,
+          functionName: "payInvoiceWithPermit",
+          args: [id, deadline, 27 + yParity, r, s],
+        },
+        { eventName: "InvoicePaid", args: { id } },
+        onSent,
+      ),
     );
   }
 
@@ -190,7 +199,7 @@ function InvoiceView({ id }: { id: bigint }) {
           {isPayer && inv.statusName === "Open" && (
             <div className="pay-box">
               <button className="primary" disabled={!ready || !result?.verified || !enough || Boolean(busy)} onClick={() => act("pay", pay)}>
-                {busy === "pay" ? "Check your wallet…" : `Pay ${usd(inv.amount)}`}
+                {busy === "pay" ? waiting : `Pay ${usd(inv.amount)}`}
               </button>
               <p className="quiet small">
                 {!result?.verified
@@ -215,9 +224,17 @@ function InvoiceView({ id }: { id: bigint }) {
                   <button
                     className="danger"
                     disabled={!ready || Boolean(busy)}
-                    onClick={() => act("cancel", () => send({ address: deployment.InvoiceRegistry, abi: invoiceRegistryAbi, functionName: "cancelInvoice", args: [id] }))}
+                    onClick={() =>
+                      act("cancel", () =>
+                        send(
+                          { address: deployment.InvoiceRegistry, abi: invoiceRegistryAbi, functionName: "cancelInvoice", args: [id] },
+                          { eventName: "InvoiceCancelled", args: { id } },
+                          onSent,
+                        ),
+                      )
+                    }
                   >
-                    {busy === "cancel" ? "Check your wallet…" : "Yes, cancel invoice"}
+                    {busy === "cancel" ? waiting : "Yes, cancel invoice"}
                   </button>
                   <button className="link-button" onClick={() => setConfirmCancel(false)}>Keep it open</button>
                 </>
@@ -254,9 +271,17 @@ function InvoiceView({ id }: { id: bigint }) {
                   </label>
                   <button
                     disabled={!ready || Boolean(busy)}
-                    onClick={() => act("rate", () => send({ address: deployment.InvoiceRegistry, abi: invoiceRegistryAbi, functionName: "leaveFeedback", args: [id, score, "", zeroHash] }))}
+                    onClick={() =>
+                      act("rate", () =>
+                        send(
+                          { address: deployment.InvoiceRegistry, abi: invoiceRegistryAbi, functionName: "leaveFeedback", args: [id, score, "", zeroHash] },
+                          { eventName: "FeedbackLeft", args: { id } },
+                          onSent,
+                        ),
+                      )
+                    }
                   >
-                    {busy === "rate" ? "Check your wallet…" : "Leave feedback"}
+                    {busy === "rate" ? waiting : "Leave feedback"}
                   </button>
                   <p className="quiet small">Only payers who settled an invoice can rate the agent that issued it.</p>
                 </>

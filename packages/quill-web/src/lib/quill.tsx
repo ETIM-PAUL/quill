@@ -1,14 +1,40 @@
 "use client";
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { createKeyRecord, deriveEncryptionKey, HttpStore, type EncryptionKeyPair, type TypedDataSigner } from "quill-core";
+import { createKeyRecord, deriveEncryptionKey, HttpStore, invoiceRegistryAbi, type EncryptionKeyPair, type TypedDataSigner } from "quill-core";
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from "react";
 import type { Address, Hex } from "viem";
 import { useAccount, useWalletClient } from "wagmi";
 import { client } from "./chainData";
-import { chain } from "./config";
+import { chain, deployment } from "./config";
 
 export const store = () => new HttpStore(`${window.location.origin}/api/store`);
+
+/** The registry event that proves a transaction landed, even if the wallet never answers. */
+export interface Landing {
+  eventName: "InvoiceCreated" | "InvoicePaid" | "InvoiceCancelled" | "FeedbackLeft";
+  args: Record<string, unknown>;
+  /** Narrows by a field that is not indexed. */
+  match?(args: Record<string, unknown>): boolean;
+}
+
+/** Some wallets broadcast a transaction and never reply, so the chain is watched at the same time. */
+async function firstSeen(fromWallet: Promise<Hex>, fromChain: () => Promise<Hex | undefined>): Promise<Hex> {
+  let settled = false;
+  const watch = async () => {
+    while (!settled) {
+      await new Promise((resolve) => setTimeout(resolve, 3000));
+      const hash = await fromChain().catch(() => undefined);
+      if (hash) return hash;
+    }
+    return fromWallet;
+  };
+  try {
+    return await Promise.race([fromWallet, watch()]);
+  } finally {
+    settled = true;
+  }
+}
 
 interface Quill {
   address?: Address;
@@ -22,8 +48,8 @@ interface Quill {
   key?: EncryptionKeyPair;
   /** Derives the key (one signature) and publishes the public half if needed (a second one). */
   unlock(): Promise<EncryptionKeyPair>;
-  /** Simulates, sends as a legacy transaction and waits for it. */
-  send(request: Record<string, unknown>): Promise<Hex>;
+  /** Simulates, sends as a legacy transaction and waits for it. `onSent` runs once it is broadcast. */
+  send(request: Record<string, unknown>, landing: Landing, onSent: () => void): Promise<Hex>;
 }
 
 const Context = createContext<Quill | null>(null);
@@ -63,11 +89,27 @@ export function QuillProvider({ children }: { children: ReactNode }) {
   }, [signer, keys, queries]);
 
   const send = useCallback(
-    async (request: Record<string, unknown>) => {
+    async (request: Record<string, unknown>, landing: Landing, onSent: () => void) => {
       if (!wallet || !address || !ready) throw new Error("Connect a wallet on QDay Aevum first.");
       const simulation = await client.simulateContract({ ...(request as any), account: address });
-      const hash = await wallet.writeContract({ ...(simulation.request as any), account: address, type: "legacy" });
-      const receipt = await client.waitForTransactionReceipt({ hash });
+      const fromBlock = await client.getBlockNumber();
+      const hash = await firstSeen(
+        wallet.writeContract({ ...(simulation.request as any), account: address, type: "legacy" }),
+        async () => {
+          const logs = (await client.getContractEvents({
+            address: deployment.InvoiceRegistry,
+            abi: invoiceRegistryAbi,
+            eventName: landing.eventName,
+            args: landing.args,
+            fromBlock,
+          } as any)) as unknown as { args: Record<string, unknown>; transactionHash: Hex }[];
+          return logs.find((log) => landing.match?.(log.args) ?? true)?.transactionHash;
+        },
+      );
+      onSent();
+      const receipt = await client.waitForTransactionReceipt({ hash }).catch(() => {
+        throw new Error("Your transaction was sent, but Aevum has not confirmed it yet. Don't send it again: check Activity in a few minutes.");
+      });
       if (receipt.status !== "success") throw new Error(`Transaction ${hash} failed on chain.`);
       return hash;
     },
