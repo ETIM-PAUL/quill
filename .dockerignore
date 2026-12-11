@@ -1,0 +1,16 @@
+# Never send secrets or local data to the builder.
+**/.env
+**/.env.*
+**/*.key
+**/.quill-store
+.git
+docs
+quill_build_plan.md
+**/node_modules
+**/dist
+**/.next
+**/.next-e2e
+contracts/lib
+contracts/out
+contracts/cache
+contracts/broadcast

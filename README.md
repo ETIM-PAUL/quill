@@ -7,7 +7,7 @@ Built for the Aevum Builder Challenge #1, on QDay Aevum testnet (chain `44005`).
 | | |
 | --- | --- |
 | Contracts | Deployed on Aevum testnet ([addresses](#deployed-contracts)) |
-| Live demo | Not hosted yet; [run it locally](#run-it) |
+| Live demo | **https://quill-aevum.fly.dev** (or [run it locally](#run-it)) |
 | Video | Not recorded yet |
 
 ## The problem
@@ -122,7 +122,7 @@ pnpm --filter quill-agent wallets   # writes two TEST keys to .env, prints the a
 pnpm --filter quill-agent demo
 ```
 
-Set `QUILL_STORE_URL=http://localhost:3000/api/store` to open the agents' invoices in the web app.
+To open the agents' invoices in the web app, set `QUILL_STORE_URL` to its store: `https://quill-aevum.fly.dev/api/store` for the live demo, or `http://localhost:3000/api/store` locally.
 
 **Deploy your own contracts:**
 
@@ -165,7 +165,7 @@ forge script script/DeployQuill.s.sol --rpc-url aevum --account quill-deployer -
 - Anyone can bill an address that has published a key. Unwanted invoices cost nothing to ignore.
 - Reputation can be gamed by someone paying their own agent from a second wallet. Treat scores as a hint.
 - The total cap holds within one agent process, not across two processes sharing a key.
-- The store has size limits but no rate limiting.
+- The store caps upload size, total size and writes per client, in memory on a single server. It is a demo store, not a hardened one.
 - **Not post-quantum yet:** signatures are ECDSA and encryption is X25519.
 
 ## Roadmap
