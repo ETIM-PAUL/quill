@@ -85,6 +85,8 @@ export interface Verification {
   problems: string[];
   /** Present once decryption and parsing succeeded, even if a later check failed. */
   invoice?: Invoice;
+  /** Hash of the decrypted text, to compare with the on-chain `contentHash`. */
+  computedHash?: Hex;
 }
 
 /**
@@ -110,9 +112,10 @@ export async function openAndVerify(
   }
 
   const problems: string[] = [];
-  if (hashCanonical(text) !== anchored.contentHash.toLowerCase()) problems.push("content hash does not match the chain");
+  const computedHash = hashCanonical(text);
+  if (computedHash !== anchored.contentHash.toLowerCase()) problems.push("content hash does not match the chain");
   const shape = invoiceProblems(value);
-  if (shape.length) return { verified: false, problems: [...problems, ...shape] };
+  if (shape.length) return { verified: false, problems: [...problems, ...shape], computedHash };
 
   const inv = value as Invoice;
   if (canonicalize(inv) !== text) problems.push("invoice is not in canonical form");
@@ -126,5 +129,5 @@ export async function openAndVerify(
   if (!same(inv.registry, expected.registry)) problems.push("invoice names a different registry");
   if (!same(inv.currency.address, expected.token)) problems.push("invoice names a different token");
 
-  return { verified: problems.length === 0, problems, invoice: inv };
+  return { verified: problems.length === 0, problems, invoice: inv, computedHash };
 }

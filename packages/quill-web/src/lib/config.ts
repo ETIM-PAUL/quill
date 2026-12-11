@@ -7,6 +7,7 @@ export interface Deployment {
   tUSD8: Address;
   InvoiceRegistry: Address;
   IdentityRegistry: Address;
+  ReputationRegistry?: Address;
 }
 
 export const deployment: Deployment = process.env.NEXT_PUBLIC_DEPLOYMENT
@@ -15,6 +16,7 @@ export const deployment: Deployment = process.env.NEXT_PUBLIC_DEPLOYMENT
 
 export const RPC_URL = process.env.NEXT_PUBLIC_RPC_URL || "https://rpc-test.qday.info";
 export const EXPLORER = "https://explorer-test.qday.info";
+export const FAUCET = "https://discord.gg/bYPhjmrSfK";
 
 export const chain = defineChain({
   id: deployment.chainId,

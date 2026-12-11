@@ -1,118 +1,223 @@
 "use client";
 
+import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { invoiceRegistryAbi, lineTotal, prepareInvoice, randomSalt, signInvoice, type Invoice } from "quill-core";
 import { isAddress, parseEventLogs, type Address } from "viem";
 import { client } from "../../lib/chainData";
 import { chain, deployment } from "../../lib/config";
-import { errorText, parseUsd, usd } from "../../lib/format";
+import { date, errorText, parseUsd, usd } from "../../lib/format";
 import { store, useQuill } from "../../lib/quill";
 
 const emptyLine = { description: "", quantity: "1", price: "" };
+const STEPS = [
+  ["Unlock your key", "A signature in your wallet. Free."],
+  ["Encrypt and upload", "Sealed to the payer and you."],
+  ["Sign the invoice", "A second signature. Free."],
+  ["Record it on Aevum", "One transaction, a little tQDAY for gas."],
+] as const;
+
+function lineAmount(l: typeof emptyLine): bigint | null {
+  try {
+    if (!/^[1-9]\d*$/.test(l.quantity.trim())) return null;
+    return BigInt(l.quantity.trim()) * parseUsd(l.price);
+  } catch {
+    return null;
+  }
+}
 
 export default function NewInvoice() {
   const router = useRouter();
-  const { ready, signer, unlock, send } = useQuill();
+  const { address, ready, signer, unlock, send } = useQuill();
   const [payer, setPayer] = useState("");
   const [lines, setLines] = useState([emptyLine]);
   const [days, setDays] = useState("7");
-  const [number, setNumber] = useState("");
+  const [reference, setReference] = useState("");
   const [notes, setNotes] = useState("");
-  const [step, setStep] = useState("");
+  const [step, setStep] = useState(-1);
   const [error, setError] = useState("");
+
+  const to = payer.trim();
+  const validPayer = isAddress(to);
+  const isSelf = validPayer && address?.toLowerCase() === to.toLowerCase();
+  const payerKey = useQuery({
+    queryKey: ["payer-inbox", to.toLowerCase()],
+    queryFn: async () => Boolean(await store().getKey(to as Address)),
+    enabled: validPayer && !isSelf,
+  });
+
+  const amounts = lines.map(lineAmount);
+  const total = amounts.every((a) => a !== null) ? amounts.reduce<bigint>((s, a) => s + a!, 0n) : null;
+  const dueDays = Number(days);
+  const dueOk = /^\d+$/.test(days.trim()) && dueDays <= 3650;
+  const dueAt = dueOk && dueDays > 0 ? Math.floor(Date.now() / 1000) + dueDays * 86_400 : 0;
+  const busy = step >= 0;
 
   const setLine = (index: number, patch: Partial<typeof emptyLine>) =>
     setLines((all) => all.map((l, i) => (i === index ? { ...l, ...patch } : l)));
-
-  function items() {
-    return lines.map((l) => {
-      if (!/^[1-9]\d*$/.test(l.quantity.trim())) throw new Error("quantity must be a whole number");
-      return { description: l.description.trim(), quantity: l.quantity.trim(), unitAmount: String(parseUsd(l.price)) };
-    });
-  }
-
-  let total = "—";
-  try {
-    total = usd(lineTotal(items()));
-  } catch {
-    // Incomplete form: no total yet.
-  }
 
   async function submit(event: FormEvent) {
     event.preventDefault();
     setError("");
     try {
-      if (!signer) throw new Error("connect a wallet on Aevum first");
-      if (!isAddress(payer.trim())) throw new Error("the payer is not a valid address");
-      const to = payer.trim() as Address;
-      if (to.toLowerCase() === signer.address.toLowerCase()) throw new Error("you cannot invoice yourself");
-      const lineItems = items();
-      const amount = lineTotal(lineItems);
-      if (amount === 0n) throw new Error("the total must be above zero");
-      const dueDays = Number(days);
-      if (!Number.isInteger(dueDays) || dueDays < 0 || dueDays > 3650) throw new Error("due days must be 0 to 3650");
-      if (!(await store().getKey(to))) throw new Error("the payer has not enabled their Quill inbox yet. Ask them to, then try again.");
+      if (!signer) throw new Error("Connect a wallet on QDay Aevum first.");
+      if (!validPayer) throw new Error("Enter the payer's wallet address (0x followed by 40 characters).");
+      if (isSelf) throw new Error("You cannot invoice yourself.");
+      if (total === null || total === 0n) throw new Error("Give every line a description, a whole-number quantity and a price.");
+      if (!dueOk) throw new Error("Due in days must be a whole number from 0 to 3650.");
+      if (!(await store().getKey(to as Address))) {
+        throw new Error("This payer has not enabled their Quill inbox, so the invoice cannot be sealed to them yet.");
+      }
+      const lineItems = lines.map((l) => ({
+        description: l.description.trim(),
+        quantity: l.quantity.trim(),
+        unitAmount: String(parseUsd(l.price)),
+      }));
 
-      setStep("Sign to unlock your key…");
+      setStep(0);
       const key = await unlock();
-      const now = Math.floor(Date.now() / 1000);
       const invoice: Invoice = {
         version: 1,
         salt: randomSalt(),
         chainId: chain.id as Invoice["chainId"],
         registry: deployment.InvoiceRegistry,
         currency: { symbol: "tUSD8", address: deployment.tUSD8, decimals: 6 },
-        ...(number.trim() ? { invoiceNumber: number.trim() } : {}),
+        ...(reference.trim() ? { invoiceNumber: reference.trim() } : {}),
         issuer: { address: signer.address },
-        payer: { address: to },
-        amount: String(amount),
-        issuedAt: now,
-        dueDate: dueDays ? now + dueDays * 86_400 : 0,
+        payer: { address: to as Address },
+        amount: String(lineTotal(lineItems)),
+        issuedAt: Math.floor(Date.now() / 1000),
+        dueDate: dueAt,
         lineItems,
         ...(notes.trim() ? { notes: notes.trim() } : {}),
       };
-      setStep("Encrypting and uploading…");
+      setStep(1);
       const input = await prepareInvoice(invoice, key, store());
-      setStep("Sign the invoice…");
+      setStep(2);
       const signature = await signInvoice(signer, input, deployment.InvoiceRegistry, chain.id);
-      setStep("Confirm the transaction…");
+      setStep(3);
       const hash = await send({ address: deployment.InvoiceRegistry, abi: invoiceRegistryAbi, functionName: "createInvoice", args: [input, signature] });
       const receipt = await client.getTransactionReceipt({ hash });
       const [created] = parseEventLogs({ abi: invoiceRegistryAbi, eventName: "InvoiceCreated", logs: receipt.logs });
-      router.push(`/invoice/${created!.args.id}`);
+      setStep(4);
+      router.push(`/invoice/${created!.args.id}?sent=1`);
     } catch (e) {
       setError(errorText(e));
-      setStep("");
+      setStep(-1);
     }
   }
 
   return (
     <>
-      <h1>New invoice</h1>
-      <form className="card" onSubmit={submit}>
-        <label>Payer address<input value={payer} onChange={(e) => setPayer(e.target.value)} placeholder="0x…" required /></label>
-        {lines.map((l, i) => (
-          <div className="row" key={i}>
-            <label>Description<input value={l.description} maxLength={500} onChange={(e) => setLine(i, { description: e.target.value })} required /></label>
-            <label className="narrow">Quantity<input inputMode="numeric" value={l.quantity} onChange={(e) => setLine(i, { quantity: e.target.value })} required /></label>
-            <label className="narrow">Unit price<input inputMode="decimal" value={l.price} placeholder="0.50" onChange={(e) => setLine(i, { price: e.target.value })} required /></label>
-            {lines.length > 1 && (
-              <label style={{ flex: 0 }}><button type="button" aria-label="Remove line" onClick={() => setLines(lines.filter((_, x) => x !== i))}>×</button></label>
-            )}
+      <div className="page-head">
+        <h1>New invoice</h1>
+      </div>
+      <form className="compose" onSubmit={submit} noValidate>
+        <div className="sheet">
+          <label>
+            Payer&apos;s wallet address
+            <input value={payer} onChange={(e) => setPayer(e.target.value)} placeholder="0x…" autoComplete="off" spellCheck={false} aria-describedby="payer-hint" />
+            <span id="payer-hint" className={`hint ${payerKey.data === true ? "ok" : payerKey.data === false || isSelf ? "bad" : ""}`} role="status">
+              {!to
+                ? "The person or agent who will pay."
+                : !validPayer
+                  ? "Keep typing: a wallet address is 0x followed by 40 characters."
+                  : isSelf
+                    ? "That is your own address."
+                    : payerKey.isLoading
+                      ? "Checking their inbox…"
+                      : payerKey.data
+                        ? "Ready to receive encrypted invoices."
+                        : "This address hasn't enabled a Quill inbox yet. Ask them to open Quill and enable it."}
+            </span>
+          </label>
+
+          <table className="line-table">
+            <thead>
+              <tr>
+                <th>Description</th>
+                <th className="qty">Qty</th>
+                <th className="price">Unit price</th>
+                <th className="amount">Amount</th>
+                <th className="remove"><span className="visually-hidden">Remove</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              {lines.map((l, i) => (
+                <tr key={i}>
+                  <td className="desc" data-label="Description">
+                    <input aria-label={`Description, line ${i + 1}`} value={l.description} maxLength={500} onChange={(e) => setLine(i, { description: e.target.value })} placeholder="What you provided" />
+                  </td>
+                  <td className="qty" data-label="Qty">
+                    <input aria-label={`Quantity, line ${i + 1}`} inputMode="numeric" value={l.quantity} onChange={(e) => setLine(i, { quantity: e.target.value })} />
+                  </td>
+                  <td className="price" data-label="Unit price">
+                    <input aria-label={`Unit price in tUSD8, line ${i + 1}`} inputMode="decimal" value={l.price} placeholder="0.00" onChange={(e) => setLine(i, { price: e.target.value })} />
+                  </td>
+                  <td className="amount" data-label="Amount">{amounts[i] !== null ? usd(amounts[i]!, false) : "—"}</td>
+                  <td className="remove">
+                    {lines.length > 1 && (
+                      <button type="button" aria-label={`Remove line ${i + 1}`} onClick={() => setLines(lines.filter((_, x) => x !== i))}>
+                        ×
+                      </button>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <div>
+            <button type="button" className="link-button" disabled={lines.length >= 100} onClick={() => setLines([...lines, emptyLine])}>
+              Add a line
+            </button>
           </div>
-        ))}
-        <p><button type="button" disabled={lines.length >= 100} onClick={() => setLines([...lines, emptyLine])}>Add line</button></p>
-        <div className="row">
-          <label>Your reference (optional)<input value={number} maxLength={64} onChange={(e) => setNumber(e.target.value)} /></label>
-          <label className="narrow">Due in days<input inputMode="numeric" value={days} onChange={(e) => setDays(e.target.value)} /></label>
+
+          <div className="split">
+            <label>
+              Your reference <span className="quiet">(optional)</span>
+              <input value={reference} maxLength={64} onChange={(e) => setReference(e.target.value)} placeholder="INV-0042" />
+            </label>
+            <label>
+              Due in days
+              <input inputMode="numeric" value={days} onChange={(e) => setDays(e.target.value)} aria-describedby="due-hint" />
+              <span id="due-hint" className="hint">{dueOk ? (dueAt ? date(dueAt) : "No due date") : "0 to 3650"}</span>
+            </label>
+          </div>
+
+          <label>
+            Notes <span className="quiet">(optional)</span>
+            <textarea value={notes} maxLength={2000} onChange={(e) => setNotes(e.target.value)} placeholder="Payment terms, thanks, anything else" />
+          </label>
+
+          <p className="total">
+            <span>Total</span>
+            <strong>{total !== null ? usd(total) : "—"}</strong>
+          </p>
+          <p className="public-note">
+            <strong>Public on Aevum:</strong> both addresses, the total and the due date. <strong>Sealed:</strong> the line items,
+            reference and notes. Only you and the payer can read them.
+          </p>
         </div>
-        <label>Private notes (optional)<textarea value={notes} maxLength={2000} onChange={(e) => setNotes(e.target.value)} /></label>
-        <p className="big">{total}</p>
-        <p className="mute">Line items and notes are encrypted to the payer and you. The amount, both addresses and the due date are public on-chain.</p>
-        <button className="primary" type="submit" disabled={!ready || Boolean(step)}>{step || "Encrypt, sign and send"}</button>
-        {!ready && <p className="mute">Connect a wallet on Aevum to send.</p>}
-        {error && <p className="error" role="alert">{error}</p>}
+
+        <aside className="check">
+          <h2>When you send</h2>
+          <ol className="progress">
+            {STEPS.map(([name, detail], i) => (
+              <li key={name} data-state={step > i ? "done" : step === i ? "active" : "todo"}>
+                <span>
+                  {name}
+                  <small>{detail}</small>
+                </span>
+              </li>
+            ))}
+          </ol>
+          <button className="primary" type="submit" disabled={!ready || busy}>
+            {busy ? "Check your wallet…" : "Send invoice"}
+          </button>
+          {!ready && <p className="quiet small">Connect a wallet on QDay Aevum to send.</p>}
+          {error && <p className="error" role="alert">{error}</p>}
+        </aside>
       </form>
     </>
   );

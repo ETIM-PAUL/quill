@@ -9,6 +9,7 @@ export const tokenAbi = parseAbi([
   "function nonces(address) view returns (uint256)",
 ]);
 const identityAbi = parseAbi(["function ownerOf(uint256 agentId) view returns (address)"]);
+const reputationAbi = parseAbi(["function getSummary(uint256 agentId) view returns (uint256 count, int256 sum)"]);
 
 export async function getInvoice(id: bigint) {
   const record = await client.readContract({
@@ -30,14 +31,34 @@ export async function recentInvoices(): Promise<OnchainInvoice[]> {
   return Promise.all(ids.map(getInvoice));
 }
 
+export const balanceOf = (address: Address) =>
+  client.readContract({ address: deployment.tUSD8, abi: tokenAbi, functionName: "balanceOf", args: [address] });
+
 export const agentOwner = (agentId: bigint): Promise<Address | null> =>
   client
     .readContract({ address: deployment.IdentityRegistry, abi: identityAbi, functionName: "ownerOf", args: [agentId] })
     .catch(() => null);
 
+/** Ratings from Quill's reputation registry. null if none is configured or it cannot be read. */
+export async function agentReputation(agentId: bigint): Promise<{ count: number; average: number } | null> {
+  if (!deployment.ReputationRegistry) return null;
+  try {
+    const [count, sum] = await client.readContract({
+      address: deployment.ReputationRegistry,
+      abi: reputationAbi,
+      functionName: "getSummary",
+      args: [agentId],
+    });
+    return { count: Number(count), average: count ? Math.round(Number(sum) / Number(count)) : 0 };
+  } catch {
+    return null;
+  }
+}
+
 /** Aevum rejects eth_getLogs over more than 1,000 blocks, so read backwards in pages. */
 const SPAN = 1000n;
 const PAGES_PER_LOAD = 20;
+const blockTimes = new Map<bigint, number>();
 
 export async function activityBefore(cursor: bigint | null) {
   let to = cursor ?? (await client.getBlockNumber());
@@ -54,5 +75,12 @@ export async function activityBefore(cursor: bigint | null) {
     ),
   );
   const events = pages.flat().sort((a, b) => Number(b.blockNumber - a.blockNumber) || b.logIndex - a.logIndex);
-  return { events, next: to >= floor ? to : null };
+  const missing = [...new Set(events.map((e) => e.blockNumber))].filter((n) => !blockTimes.has(n));
+  await Promise.all(
+    missing.map(async (blockNumber) => blockTimes.set(blockNumber, Number((await client.getBlock({ blockNumber })).timestamp))),
+  );
+  return {
+    events: events.map((e) => ({ ...e, time: blockTimes.get(e.blockNumber) ?? 0 })),
+    next: to >= floor ? to : null,
+  };
 }

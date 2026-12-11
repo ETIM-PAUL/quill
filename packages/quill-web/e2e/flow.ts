@@ -95,7 +95,7 @@ async function pageFor(account: PrivateKeyAccount): Promise<Page> {
 
 async function visit(page: Page, path: string) {
   await page.goto(URL_ + path);
-  const connect = page.getByRole("button", { name: "Connect wallet" });
+  const connect = page.getByRole("banner").getByRole("button", { name: "Connect wallet" });
   await page.waitForLoadState("networkidle");
   if (await connect.isVisible()) await connect.click();
 }
@@ -117,39 +117,63 @@ try {
   }
   browser = await chromium.launch({ executablePath: chromePath, headless: true });
 
+  const shot = async (page: Page, name: string) => {
+    if (!shots) return;
+    await page.waitForTimeout(1800); // let the seal finish drawing
+    await page.screenshot({ path: join(shots, `${name}.png`), fullPage: true });
+  };
+
+  const guest = await browser.newPage({ viewport: { width: 1280, height: 860 } });
+  await guest.goto(URL_);
+  await guest.getByRole("heading", { name: "Invoices you can check before you pay." }).waitFor();
+  check("landing page explains Quill", true);
+  await shot(guest, "1-landing");
+  await guest.setViewportSize({ width: 390, height: 844 });
+  await shot(guest, "1-landing-phone");
+
   const b = await pageFor(buyer);
   await visit(b, "/");
+  await shot(b, "2-inbox-off");
   await b.getByRole("button", { name: "Enable inbox" }).click();
   await b.getByText("Inbox enabled").waitFor();
   check("payer enables the inbox", true);
 
   const a = await pageFor(seller);
   await visit(a, "/new");
-  await a.getByLabel("Payer address").fill(buyer.address);
+  await a.getByLabel("Payer's wallet address").fill(buyer.address);
+  await a.getByText("Ready to receive encrypted invoices.").waitFor();
+  check("new invoice confirms the payer can receive it", true);
   await a.getByLabel("Description").fill("Design work, SECRET-LINE");
   await a.getByLabel("Quantity").fill("2");
   await a.getByLabel("Unit price").fill("1.25");
-  await a.getByLabel("Private notes (optional)").fill("thanks");
-  await a.getByRole("button", { name: "Encrypt, sign and send" }).click();
-  await a.waitForURL(/\/invoice\/1$/);
+  await a.getByLabel("Notes").fill("thanks");
+  await shot(a, "3-new-invoice");
+  await a.getByRole("button", { name: "Send invoice" }).click();
+  await a.waitForURL(/\/invoice\/1\?sent=1$/);
   await a.getByTestId("verified").waitFor();
-  check("issuer creates an invoice and sees it Verified", (await text(a)).includes("2.5 tUSD8"));
+  check("issuer creates an invoice and sees it Verified", (await text(a)).includes("2.50 tUSD8"));
 
   await visit(b, "/");
   await b.getByRole("link", { name: "#1" }).click();
+  await shot(b, "4-invoice-sealed");
   await b.getByRole("button", { name: "Unlock and verify" }).click();
   await b.getByTestId("verified").waitFor();
   check("payer decrypts and verifies", (await text(b)).includes("SECRET-LINE"));
-  if (shots) await b.screenshot({ path: join(shots, "invoice-open.png"), fullPage: true });
+  await shot(b, "5-invoice-verified");
+  await b.setViewportSize({ width: 390, height: 844 });
+  await shot(b, "5-invoice-verified-phone");
+  await b.setViewportSize({ width: 1100, height: 900 });
 
-  await b.getByRole("button", { name: "Pay 2.5 tUSD8" }).click();
-  await b.getByText("Done:").waitFor();
-  await b.locator("main .pill", { hasText: /^Paid$/ }).waitFor();
+  await b.getByRole("button", { name: "Pay 2.50 tUSD8" }).click();
+  await b.getByText("View the transaction").waitFor();
+  await b.locator("main .stamp", { hasText: /^Paid$/ }).waitFor();
+  await shot(b, "6-invoice-paid");
   check("payer pays with one permit and one transaction", true);
 
   await visit(a, "/");
   await a.getByRole("button", { name: "Sent" }).click();
-  await a.locator("tbody .pill", { hasText: "Paid" }).waitFor();
+  await a.locator(".ledger-row .status", { hasText: "Paid" }).waitFor();
+  await shot(a, "7-sent");
   check("issuer sees it Paid under Sent", true);
 
   const o = await pageFor(outsider);
@@ -161,17 +185,19 @@ try {
   await o.getByText(/paid 0x/).waitFor();
   const feed = await text(o);
   check("activity shows created and paid", feed.includes("billed") && feed.includes("paid"));
-  if (shots) await o.screenshot({ path: join(shots, "activity.png"), fullPage: true });
+  await shot(o, "8-activity");
 
   await visit(a, "/new");
-  await a.getByLabel("Payer address").fill("0x000000000000000000000000000000000000dEaD");
+  await a.getByLabel("Payer's wallet address").fill("0x000000000000000000000000000000000000dEaD");
+  await a.getByText("hasn't enabled a Quill inbox").waitFor();
   await a.getByLabel("Description").fill("x");
   await a.getByLabel("Unit price").fill("1");
-  await a.getByRole("button", { name: "Encrypt, sign and send" }).click();
+  await a.getByRole("button", { name: "Send invoice" }).click();
   await a.getByRole("alert").filter({ hasText: "inbox" }).waitFor();
   check("billing someone with no inbox is explained", true);
 
   await a.setViewportSize({ width: 390, height: 800 });
+  await shot(a, "9-new-invoice-phone");
   const overflow = await a.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   check("no sideways scroll on a phone", overflow <= 0, `overflow ${overflow}px`);
 
