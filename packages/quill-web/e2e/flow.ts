@@ -145,10 +145,10 @@ try {
   await a.getByText("Two signatures the first time").waitFor();
   check("first send warns of two signatures to unlock", true);
   check("new invoice confirms the payer can receive it", true);
-  await a.getByLabel("Description").fill("Design work, SECRET-LINE");
+  await a.getByLabel("Description").fill("Brand identity design");
   await a.getByLabel("Quantity").fill("2");
   await a.getByLabel("Unit price").fill("1.25");
-  await a.getByLabel("Notes").fill("thanks");
+  await a.getByLabel("Notes").fill("Thanks for the quick turnaround.");
   await shot(a, "3-new-invoice");
   await a.getByRole("button", { name: "Send invoice" }).click();
   await a.waitForURL(/\/invoice\/1\?sent=1$/);
@@ -163,7 +163,7 @@ try {
   await shot(b, "4-invoice-sealed");
   await b.getByRole("button", { name: "Unlock and verify" }).click();
   await b.getByTestId("verified").waitFor();
-  check("payer decrypts and verifies", (await text(b)).includes("SECRET-LINE"));
+  check("payer decrypts and verifies", (await text(b)).includes("Brand identity design"));
   await shot(b, "5-invoice-verified");
   await b.setViewportSize({ width: 390, height: 844 });
   await shot(b, "5-invoice-verified-phone");
@@ -184,7 +184,7 @@ try {
   const o = await pageFor(outsider);
   await visit(o, "/invoice/1");
   await o.getByText("Only the payer and the issuer can read them").waitFor();
-  check("outsider cannot read the line items", !(await text(o)).includes("SECRET-LINE"));
+  check("outsider cannot read the line items", !(await text(o)).includes("Brand identity design"));
 
   await visit(o, "/activity");
   await o.getByText(/paid 0x/).waitFor();

@@ -30,14 +30,15 @@ export class HttpStore implements Store {
   }
 
   /**
-   * The URI comes from the chain, so an issuer chooses it. Only this store's own blob URLs are
-   * fetched, so a hostile invoice cannot make an agent call arbitrary or internal addresses.
+   * The URI comes from the chain, so an issuer chooses it. Only its content id is used, and the
+   * blob is always fetched from THIS store, so a hostile invoice cannot make an agent call
+   * arbitrary or internal addresses. Because blobs are content-addressed, the same store reached
+   * through another hostname (e.g. a custom domain) resolves to the same file.
    */
   async getBlob(uri: string): Promise<Uint8Array> {
-    const prefix = `${this.base}/blobs/`;
-    const id = uri.startsWith(prefix) ? uri.slice(prefix.length) : "";
-    if (!/^[0-9a-f]{64}$/.test(id)) throw new Error("encryptedURI is not in the trusted store");
-    const data = new Uint8Array(await (await this.request(uri)).arrayBuffer());
+    const id = /\/blobs\/([0-9a-f]{64})$/.exec(uri)?.[1];
+    if (!id) throw new Error("encryptedURI does not point to a blob in the trusted store");
+    const data = new Uint8Array(await (await this.request(`${this.base}/blobs/${id}`)).arrayBuffer());
     if (data.length > MAX_BLOB_BYTES) throw new Error("blob too large");
     if (blobId(data) !== id) throw new Error("blob does not match its id");
     return data;

@@ -154,6 +154,27 @@ describe("issue and verify", () => {
     expect(wrongRegistry.verified).toBe(false);
   });
 
+  it("opens a blob linked through another hostname of the same store", async () => {
+    const anchored = await anchoredFor(invoice());
+    const alias = anchored.encryptedURI.replace(/^http:\/\/127\.0\.0\.1:\d+/, "https://quill.example");
+    const result = await openAndVerify({ ...anchored, encryptedURI: alias }, payer.address, await deriveEncryptionKey(payer), store, expected);
+    expect(result.problems).toEqual([]);
+    expect(result.verified).toBe(true);
+  });
+
+  it("only ever fetches from its own store, whatever host the URI names", async () => {
+    const anchored = await anchoredFor(invoice());
+    const id = anchored.encryptedURI.split("/").pop();
+    const elsewhere = await openAndVerify(
+      { ...anchored, encryptedURI: `http://169.254.169.254/blobs/${id}` },
+      payer.address,
+      await deriveEncryptionKey(payer),
+      store,
+      expected,
+    );
+    expect(elsewhere.invoice).toBeDefined(); // served by the trusted store, not the address in the URI
+  });
+
   it("will not fetch a URI outside the trusted store", async () => {
     const anchored = await anchoredFor(invoice());
     const result = await openAndVerify(
