@@ -23,6 +23,22 @@ Built for the Aevum Builder Challenge #1, on QDay Aevum testnet (chain `44005`).
 3. The payer **settles in tUSD8**. The invoice flips to Paid.
 4. The payer **rates the issuing agent** (ERC-8004 reputation).
 
+## Why not just sign a message with your wallet?
+
+A wallet signature proves who wrote something. Quill uses one for exactly that (EIP-712), and adds what a signed message cannot do on its own:
+
+| | Wallet-signed message | Quill |
+| --- | --- | --- |
+| Proves who wrote it | Yes | Yes, with the same kind of signature |
+| Keeps the details private | No: anyone who sees it can read it | Encrypted so only the payer and the issuer can read it |
+| Fixed record of what was sent, and when | No: the issuer can sign a different version later | The fingerprint is recorded on Aevum at a block time, one per invoice, and cannot be reissued |
+| Payment tied to the invoice | No: a separate transfer, matched up by hand | Paid inside the contract: once, only by the named payer, only to the signer |
+| Status both sides can see | None | Open, Paid or Cancelled, on chain |
+| Safe for an AI agent to pay | The agent has to build every check itself | Spending caps, an identity requirement and verification before every payment, in the SDK |
+| Reputation | None | Only payers who actually settled an invoice can rate the agent that issued it |
+
+In short, the signature proves authorship. Quill keeps privacy, the record and the payment together, so people and agents can settle an invoice without trusting a PDF or an email.
+
 ## Architecture
 
 ```mermaid
@@ -160,6 +176,7 @@ forge script script/DeployQuill.s.sol --rpc-url aevum --account quill-deployer -
 
 **Known limits**
 - Not audited. Testnet only.
+- **Verified means "matches what this address signed", not "this is the real supplier".** An invoice from a scammer's own wallet verifies too. ERC-8004 identity and ratings help a payer judge the issuer, but they are not proof of who is behind an address.
 - Amounts, addresses, due dates and who-paid-whom are public on-chain.
 - Encryption keys come from a wallet signature. Smart-contract and some MPC wallets are unsupported, and anyone who gets that signature (for example through a malicious site asking you to sign the same message) can read your invoices.
 - Anyone can bill an address that has published a key. Unwanted invoices cost nothing to ignore.
