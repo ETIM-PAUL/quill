@@ -142,6 +142,8 @@ try {
   await visit(a, "/new");
   await a.getByLabel("Payer's wallet address").fill(buyer.address);
   await a.getByText("Ready to receive encrypted invoices.").waitFor();
+  await a.getByText("Two signatures the first time").waitFor();
+  check("first send warns of two signatures to unlock", true);
   check("new invoice confirms the payer can receive it", true);
   await a.getByLabel("Description").fill("Design work, SECRET-LINE");
   await a.getByLabel("Quantity").fill("2");
@@ -152,6 +154,9 @@ try {
   await a.waitForURL(/\/invoice\/1\?sent=1$/);
   await a.getByTestId("verified").waitFor();
   check("issuer creates an invoice and sees it Verified", (await text(a)).includes("2.50 tUSD8"));
+  await a.getByRole("link", { name: "New invoice" }).click();
+  await a.getByText("Already unlocked in this tab.").waitFor();
+  check("a second send in the same tab needs no unlock signature", true);
 
   await visit(b, "/");
   await b.getByRole("link", { name: "#1" }).click();
@@ -188,6 +193,8 @@ try {
   await shot(o, "8-activity");
 
   await visit(a, "/new");
+  await a.getByText("One signature in your wallet. Free.").waitFor();
+  check("after a reload, unlocking takes one signature", true);
   await a.getByLabel("Payer's wallet address").fill("0x000000000000000000000000000000000000dEaD");
   await a.getByText("hasn't enabled a Quill inbox").waitFor();
   await a.getByLabel("Description").fill("x");

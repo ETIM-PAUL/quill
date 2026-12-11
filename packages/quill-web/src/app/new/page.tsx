@@ -11,12 +11,12 @@ import { date, errorText, parseUsd, usd } from "../../lib/format";
 import { store, useQuill } from "../../lib/quill";
 
 const emptyLine = { description: "", quantity: "1", price: "" };
-const STEPS = [
-  ["Unlock your key", "A signature in your wallet. Free."],
-  ["Encrypt and upload", "Sealed to the payer and you."],
-  ["Sign the invoice", "A second signature. Free."],
-  ["Record it on Aevum", "One transaction, a little tQDAY for gas."],
-] as const;
+/** What step 1 costs depends on whether this wallet's key is already published and unlocked. */
+function unlockDetail(inbox: "unknown" | "off" | "on", unlocked: boolean): string {
+  if (unlocked) return "Already unlocked in this tab.";
+  if (inbox === "on") return "One signature in your wallet. Free.";
+  return "Two signatures the first time: one unlocks your key, one publishes it so you can read what you send. Free.";
+}
 
 function lineAmount(l: typeof emptyLine): bigint | null {
   try {
@@ -29,7 +29,7 @@ function lineAmount(l: typeof emptyLine): bigint | null {
 
 export default function NewInvoice() {
   const router = useRouter();
-  const { address, ready, signer, unlock, send } = useQuill();
+  const { address, ready, signer, inbox, key, unlock, send } = useQuill();
   const [payer, setPayer] = useState("");
   const [lines, setLines] = useState([emptyLine]);
   const [days, setDays] = useState("7");
@@ -53,6 +53,12 @@ export default function NewInvoice() {
   const dueOk = /^\d+$/.test(days.trim()) && dueDays <= 3650;
   const dueAt = dueOk && dueDays > 0 ? Math.floor(Date.now() / 1000) + dueDays * 86_400 : 0;
   const busy = step >= 0;
+  const steps = [
+    ["Unlock your key", unlockDetail(inbox, Boolean(key))],
+    ["Encrypt and upload", "Sealed to the payer and you."],
+    ["Sign the invoice", "One more signature. Free."],
+    ["Record it on Aevum", "One transaction, a little tQDAY for gas."],
+  ] as const;
 
   const setLine = (index: number, patch: Partial<typeof emptyLine>) =>
     setLines((all) => all.map((l, i) => (i === index ? { ...l, ...patch } : l)));
@@ -203,7 +209,7 @@ export default function NewInvoice() {
         <aside className="check">
           <h2>When you send</h2>
           <ol className="progress">
-            {STEPS.map(([name, detail], i) => (
+            {steps.map(([name, detail], i) => (
               <li key={name} data-state={step > i ? "done" : step === i ? "active" : "todo"}>
                 <span>
                   {name}
